@@ -35,6 +35,11 @@ a{color:var(--acc)}
 #status:not(:empty){background:var(--card);border:1px solid var(--acc);border-radius:8px;padding:8px 12px;margin-bottom:12px}
 .tag{font-size:11px;border:1px solid var(--line);border-radius:10px;padding:0 7px;margin-right:4px;white-space:nowrap;color:var(--mut)}
 section{display:none}section.on{display:block}
+.acwrap{position:relative}
+.aclist{position:absolute;top:100%;left:0;right:0;z-index:8;background:var(--card);border:1px solid var(--acc);border-radius:8px;max-height:260px;overflow-y:auto;margin-top:3px;box-shadow:0 8px 24px #0005}
+.aclist div{padding:9px 10px;cursor:pointer}.aclist div.sel,.aclist div[data-name]:hover{background:var(--acc);color:var(--acc-t)}
+summary{cursor:pointer;padding:5px 0}
+details.flt .chips{margin:6px 0;align-items:center}
 .swipe{max-width:340px;margin:0 auto;text-align:center}
 .stage{position:relative;aspect-ratio:488/680;overflow:visible;margin:10px 0}
 .stage .scard{position:absolute;inset:0;touch-action:none;user-select:none;cursor:grab}
@@ -57,6 +62,7 @@ button,label,.name{touch-action:manipulation}
   label.f>span{font-size:12px;color:var(--mut)}
   label.f{flex:1 1 140px;min-width:0}
   label.f input,label.f select,input[type=number]{width:100%}
+  .acwrap{flex:1 1 100%}
   /* Tabellen werden zu Listen, damit Preis und Knöpfe sichtbar bleiben */
   table,tbody{display:block}
   tr{display:flex;flex-wrap:wrap;align-items:center;column-gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
@@ -74,7 +80,7 @@ button,label,.name{touch-action:manipulation}
   #sw_cats label{white-space:nowrap}
   #sw_stats{margin:8px 0 2px}
   .swipe label.mut{font-size:12px}
-  .stage{width:min(100%,max(200px,calc((100vh - 335px) * .7176)));width:min(100%,max(200px,calc((100dvh - 335px) * .7176)));margin:8px auto}
+  .stage{width:min(100%,max(200px,calc((100vh - 370px) * .7176)));width:min(100%,max(200px,calc((100dvh - 370px) * .7176)));margin:6px auto}
   .swipe .btns{margin:8px 0}
 }
 </style>
@@ -97,11 +103,10 @@ button,label,.name{touch-action:manipulation}
 <section id="build" class="on">
   <div class="panel">
     <div class="row">
-      <label class="f">Commander<input id="cmd1" list="ac" size="34" placeholder="z. B. Atraxa, Praetors' Voice" autocomplete="off"></label>
-      <label class="f">Partner / Background (optional)<input id="cmd2" list="ac" size="28" autocomplete="off"></label>
+      <div class="acwrap"><label class="f">Commander<input id="cmd1" size="34" placeholder="z. B. Atraxa" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label><div class="aclist" hidden></div></div>
+      <div class="acwrap"><label class="f">Partner / Background (optional)<input id="cmd2" size="28" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label><div class="aclist" hidden></div></div>
       <button id="loadCmd" class="primary">Commander laden</button>
     </div>
-    <datalist id="ac"></datalist>
     <div id="cmdInfo"></div>
   </div>
 
@@ -145,6 +150,7 @@ button,label,.name{touch-action:manipulation}
       <p><button id="run" class="primary">Karten vorschlagen</button></p>
     </div>
   </div>
+  <div class="panel" id="r_filterbox" hidden><div id="r_filter"></div></div>
   <div id="result"></div>
 </section>
 
@@ -154,6 +160,7 @@ button,label,.name{touch-action:manipulation}
     <div class="chips" id="sw_cats" style="justify-content:center"></div>
     <p id="sw_stats"></p>
     <label class="mut" title="Je offenem Platz bleiben 0,10 € reserviert"><input type="checkbox" id="sw_fit" checked>Nur bezahlbare Karten (0,10 € Reserve je offenem Platz)</label>
+    <div id="sw_filter"></div>
     <div class="stage" id="sw_stage"></div>
     <div id="sw_info"></div>
     <div class="btns">
@@ -172,7 +179,7 @@ button,label,.name{touch-action:manipulation}
     <div class="row">
       <label class="f">Name<input id="s_name"></label>
       <label class="f">Regeltext enthält (englisch)<input id="s_text" size="28" placeholder="create a Treasure"></label>
-      <label class="f">Typ<input id="s_type" placeholder="creature"></label>
+      <label class="f">Untertyp (englisch)<input id="s_type" placeholder="z. B. goblin, equipment"></label>
       <label class="f">Max. €<input id="s_max" type="number" min="0" step="0.5"></label>
       <label class="f">Sortierung<select id="s_order"><option value="edhrec">Beliebtheit</option><option value="eur">Preis aufsteigend</option><option value="name">Name</option></select></label>
     </div>
@@ -182,6 +189,7 @@ button,label,.name{touch-action:manipulation}
       <button id="s_go" class="primary">Suchen</button>
     </div>
     <p class="mut">Farben = erlaubte Farbidentität; keine Auswahl = alle.</p>
+    <div id="s_filter"></div>
   </div>
   <div id="s_result"></div>
 </section>
@@ -252,7 +260,7 @@ function toCard(c){
   for (const f of faces) if (f.name) text = text.split(f.name).join('~').split(f.name.split(',')[0]).join('~');
   return {
     name:c.name, type:c.type_line || faces.map(f => f.type_line).join(' // '), text:text.toLowerCase(),
-    ci:c.color_identity || [], mana:faces.map(f => f.mana_cost || '').join(''),
+    ci:c.color_identity || [], mana:faces.map(f => f.mana_cost || '').join(''), cmc:c.cmc ?? faces[0].cmc ?? 0,
     // manche Ausgaben haben nur einen Foil-Preis
     price:c.prices?.eur != null ? Number(c.prices.eur) : c.prices?.eur_foil != null ? Number(c.prices.eur_foil) : null,
     foil:c.prices?.eur == null && c.prices?.eur_foil != null,
@@ -326,19 +334,79 @@ function strength(theme, card){
 
 /* ---------- Commander ---------- */
 let commanders = [], themes = [];
+// Eigene Vorschlagsliste (die Browser-Liste „datalist“ verhält sich je nach Gerät fehlerhaft)
 for (const id of ['cmd1','cmd2']){
-  let timer;
-  $(id).addEventListener('input', e => {
-    clearTimeout(timer);
-    const v = e.target.value;
-    if (v.length < 3) return;
+  const input = $(id), box = input.closest('.acwrap').querySelector('.aclist');
+  let timer, seq = 0, sel = -1;
+  const close = () => { clearTimeout(timer); seq++; box.hidden = true; box.innerHTML = ''; sel = -1; };
+  const items = () => [...box.querySelectorAll('[data-name]')];
+  const choose = name => { input.value = name; close(); };
+  input.addEventListener('input', () => {
+    close();
+    const words = input.value.replace(/["()]/g,' ').trim().split(/\s+/).filter(Boolean);
+    if (words.join('').length < 2) return;
+    const mine = seq;
     timer = setTimeout(async () => {
-      try { const j = await api('/cards/autocomplete?q=' + encodeURIComponent(v));
-        $('ac').innerHTML = j.data.map(n => `<option value="${esc(n)}">`).join(''); } catch {}
-    }, 300);
+      const kind = id === 'cmd2' ? '(is:commander or t:background)' : 'is:commander';
+      try {
+        const list = await search(`game:paper ${kind} ${words.map(w => `name:"${w}"`).join(' ')}`);
+        if (mine !== seq || document.activeElement !== input) return; // veraltete Antwort
+        // Namen, die mit der Eingabe beginnen, zuerst; sonst nach Beliebtheit
+        const start = words.join(' ').toLowerCase();
+        list.sort((a,b) => b.name.toLowerCase().startsWith(start) - a.name.toLowerCase().startsWith(start));
+        box.innerHTML = list.length ? list.slice(0,12).map(c => `<div data-name="${esc(c.name)}">${esc(c.name)}</div>`).join('')
+          : '<div class="mut">Kein Commander gefunden (englischer Name?)</div>';
+        box.hidden = false;
+      } catch (e){ console.error(e); }
+    }, 350);
   });
-  $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('loadCmd').click(); });
+  input.addEventListener('keydown', e => {
+    const list = items();
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && list.length){
+      e.preventDefault();
+      sel = (sel + (e.key === 'ArrowDown' ? 1 : sel < 0 ? 0 : -1) + list.length) % list.length;
+      list.forEach((d,i) => d.classList.toggle('sel', i === sel));
+      list[sel].scrollIntoView({block:'nearest'});
+    }
+    if (e.key === 'Escape') close();
+    if (e.key === 'Enter'){
+      e.preventDefault();
+      if (sel >= 0) return choose(list[sel].dataset.name);
+      close(); $('loadCmd').click();
+    }
+  });
+  box.addEventListener('mousedown', e => e.preventDefault()); // Eingabefeld behält den Fokus
+  box.addEventListener('click', e => { const d = e.target.closest('[data-name]'); if (d) choose(d.dataset.name); });
+  input.addEventListener('blur', close);
 }
+
+/* ---------- Filter nach Kartentyp und Manawert ---------- */
+const TYPES = {Creature:'Kreatur', Instant:'Spontanzauber', Sorcery:'Hexerei', Artifact:'Artefakt', Enchantment:'Verzauberung', Planeswalker:'Planeswalker', Land:'Land'};
+const MVS = {1:'0–1', 2:'2', 3:'3', 4:'4', 5:'5', 6:'6', 7:'7+'};
+function buildFilter(id, onChange){
+  const chips = (group, entries) => entries.map(([v,l]) => `<label><input type="checkbox" data-group="${group}" value="${v}">${l}</label>`).join('');
+  $(id).innerHTML = `<details class="flt"><summary>Filter: Kartentyp &amp; Manakosten <b></b></summary>
+    <div class="chips">${chips('type', Object.entries(TYPES))}</div>
+    <div class="chips"><span class="mut">Manawert:</span>${chips('mv', Object.entries(MVS))}</div>
+    <button type="button">Filter zurücksetzen</button></details>`;
+  const changed = () => {
+    const f = getFilter(id), n = f.types.length + f.mvs.length;
+    $(id).querySelector('summary b').textContent = n ? `(${n} aktiv)` : '';
+    onChange?.();
+  };
+  $(id).addEventListener('change', changed);
+  $(id).querySelector('button').onclick = () => { $(id).querySelectorAll('input').forEach(i => i.checked = false); changed(); };
+}
+function getFilter(id){
+  const values = g => [...$(id).querySelectorAll(`input[data-group=${g}]:checked`)].map(i => i.value);
+  return {types:values('type'), mvs:values('mv').map(Number)};
+}
+// innerhalb einer Gruppe „oder“, zwischen Typ und Manawert „und“
+const matchesFilter = (c, f) => (!f.types.length || f.types.some(t => new RegExp(`\\b${t}\\b`).test(c.type)))
+  && (!f.mvs.length || f.mvs.includes(Math.min(7, Math.max(1, Math.floor(c.cmc)))));
+buildFilter('r_filter', () => current && renderResult());
+buildFilter('s_filter');
+buildFilter('sw_filter'); // Neuzeichnen übernimmt der change-Handler des Swipe-Tabs
 const slug = n => n.split(' // ')[0].normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9\s-]/g,'').trim().replace(/\s+/g,'-');
 const identity = () => [...new Set(commanders.flatMap(c => c.ci))].join('').toLowerCase();
 
@@ -349,7 +417,7 @@ async function loadCommanders(){
   const list = [];
   for (const n of names){
     const j = await api('/cards/named?fuzzy=' + encodeURIComponent(n));
-    if (j.notFound) throw new Error(`„${n}“ wurde nicht (eindeutig) gefunden.`);
+    if (j.notFound) throw new Error(`„${n}“ ist nicht eindeutig – bitte tippen und einen Namen aus der Vorschlagsliste wählen.`);
     const low = (await search(`${exact(j.name)} game:paper eur>0 prefer:eur-low`))[0];
     list.push(low || toCard(j));
   }
@@ -366,7 +434,7 @@ async function loadCommanders(){
      ${/legendary|background/i.test(c.type) ? '' : '<br><span class="warn">Keine legendäre Karte – prüfe, ob sie Commander sein darf.</span>'}</div>`).join('')
     + `</div><p class="mut">Farbidentität: ${identity().toUpperCase() || 'farblos'}</p>`;
   renderThemes();
-  $('config').hidden = false; $('result').innerHTML = ''; current = null; pool = null; skipped.clear(); swipes.length = 0;
+  $('config').hidden = false; $('result').innerHTML = ''; $('r_filterbox').hidden = true; current = null; pool = null; skipped.clear(); swipes.length = 0;
   status(found.length + tribes.length ? '' : 'Kein Thema automatisch erkannt – bitte selbst auswählen.');
 }
 function renderThemes(){
@@ -557,8 +625,12 @@ function renderResult(){
     <div class="row"><button class="primary" data-act="wantAll">Fehlende auf die Wunschliste</button>
     <button data-act="copyDeck">Deckliste kopieren</button><button data-act="saveDeck">Deck speichern</button></div>
     ${basicQty ? `<p>Standardländer (nicht im Preis): ${r.basics.map(b => `${b.qty} ${esc(b.name)}`).join(', ')}</p>` : ''}</div>`;
+  // der Filter blendet nur aus, das Deck bleibt unverändert
+  $('r_filterbox').hidden = false;
+  const filter = getFilter('r_filter'), visible = r.cards.filter(c => matchesFilter(c, filter));
+  if (visible.length < r.cards.length) html += `<p class="mut">Filter aktiv: ${visible.length} von ${r.cards.length} Karten angezeigt (ohne Standardländer).</p>`;
   for (const slot of order){
-    const list = r.cards.filter(c => c.slot === slot).sort((a,b) => val(b,slot) - val(a,slot));
+    const list = visible.filter(c => c.slot === slot).sort((a,b) => val(b,slot) - val(a,slot));
     if (!list.length) continue;
     html += `<div class="panel scroll"><b>${LABEL[slot]} (${list.length}) · ${eur(list.reduce((s,c) => s + c.cost, 0))}</b>
       <table class="t-res"><tr><th>Karte</th><th>Passt zu</th><th class="n">Wertung</th><th class="n">Preis</th><th></th></tr>` +
@@ -628,7 +700,8 @@ function renderSwipe(){
   const open = all.filter(c => fits(c) && !pinned.has(c.name) && !banned.has(c.name) && !skipped.has(c.name) && !($('nogc').checked && c.gc));
   // Geld für die übrigen Plätze zurückhalten, sonst lässt sich das Deck nicht mehr auffüllen
   const usable = left - Math.max(0, limit - liked.length - 1) * 0.10;
-  const queue = open.filter(c => !$('sw_fit').checked || c.cost === 0 || c.cost <= usable + 1e-9).sort((a,b) => val(b,swCat) - val(a,swCat) || a.cost - b.cost);
+  const filter = getFilter('sw_filter'), matching = open.filter(c => matchesFilter(c, filter));
+  const queue = matching.filter(c => !$('sw_fit').checked || c.cost === 0 || c.cost <= usable + 1e-9).sort((a,b) => val(b,swCat) - val(a,swCat) || a.cost - b.cost);
   const full = liked.length >= limit;
   swCard = full ? null : queue[0] || null;
 
@@ -638,7 +711,8 @@ function renderSwipe(){
   }).join('');
   $('sw_stats').innerHTML = `<b>${liked.length}</b> von ${limit} gewählt · ${eur(spent)} · <span class="${left < 0 ? 'warn' : ''}">Rest ${eur(left)}</span>`;
   if (!swCard){
-    const msg = full ? 'Alle Plätze sind belegt.' : open.length ? 'Keine weitere Karte passt ins Restbudget.'
+    const msg = full ? 'Alle Plätze sind belegt.' : matching.length ? 'Keine weitere Karte passt ins Restbudget.'
+      : open.length ? 'Keine Karte passt zum Filter.'
       : 'Keine weiteren Karten in dieser Kategorie. (Kategorien mit Verteilung 0 werden nicht geladen.)';
     $('sw_stage').innerHTML = `<div class="panel">${msg}${skipped.size && !full ? '<p><button data-sw="reskip">Übersprungene erneut zeigen</button></p>' : ''}</div>`;
     $('sw_info').innerHTML = '';
@@ -771,6 +845,9 @@ $('s_go').onclick = () => guard(async () => {
   if ($('s_max').value) q.push(`eur>0 eur<=${num('s_max')}`);
   const cols = [...document.querySelectorAll('#s_colors input:checked')].map(e => e.value);
   if (cols.length) q.push('id<=' + (cols.filter(c => c !== 'c').join('') || 'c'));
+  const filter = getFilter('s_filter');
+  if (filter.types.length) q.push(`(${filter.types.map(t => 't:' + t.toLowerCase()).join(' or ')})`);
+  if (filter.mvs.length) q.push(`(${filter.mvs.map(v => v === 1 ? 'cmc<=1' : v === 7 ? 'cmc>=7' : 'cmc=' + v).join(' or ')})`);
   if ($('s_extra').value.trim()) q.push(`(${$('s_extra').value.trim()})`);
   status('Suche läuft …');
   found = await search(q.join(' '), 1, $('s_order').value);
