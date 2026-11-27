@@ -323,7 +323,7 @@ function tribeTheme(t){
     match:{test:c => re.test(c.text) || new RegExp(`—.*\\b${low}\\b`, 'i').test(c.type)}, onCard:true, payoff:re};
 }
 function strength(theme, card){
-  if (theme.custom) return theme.hits.has(card.name) ? 1 : 0;
+  if (theme.custom) return theme.hits?.has(card.name) ? 1 : 0; // ohne hits: noch nicht geladen
   if (theme.onCard){
     const pay = theme.payoff.test(card.text);
     return pay ? 1.2 : theme.match.test(card) ? 0.8 : 0;
@@ -685,11 +685,14 @@ let swCat = 'syn', swCard = null, swBusy = false;
 const swipeActive = () => $('swipe').classList.contains('on');
 
 function renderSwipe(){
-  const ready = commanders.length && pool;
+  // neu angehakte oder ergänzte Themen wurden noch nicht gesucht
+  const stale = pool && themes.some(t => t.on && !t.hits);
+  const ready = commanders.length && pool && !stale;
   $('sw_intro').hidden = !!ready; $('sw_main').hidden = !ready;
   if (!ready){
+    swCard = null;
     $('sw_intro').innerHTML = commanders.length
-      ? `<p>Themen, Budget und „Max. € pro Karte“ kommen aus „Deck bauen“.</p><button class="primary" data-sw="load">Karten laden und loslegen</button>`
+      ? `<p>${stale ? 'Du hast Themen ergänzt. Lade die Karten neu, deine Auswahl bleibt erhalten.' : 'Themen, Budget und „Max. € pro Karte“ kommen aus „Deck bauen“.'}</p><button class="primary" data-sw="load">${stale ? 'Karten neu laden' : 'Karten laden und loslegen'}</button>`
       : '<p>Lade zuerst unter „Deck bauen“ einen Commander.</p>';
     return;
   }
